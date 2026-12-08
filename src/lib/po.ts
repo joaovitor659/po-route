@@ -1,11 +1,6 @@
 export type StatusPO = "pendente_aprovacao" | "aprovado" | "rejeitado" | "enviado";
 
-export const STATUS_ORDEM: StatusPO[] = [
-  "pendente_aprovacao",
-  "aprovado",
-  "rejeitado",
-  "enviado",
-];
+export const STATUS_ORDEM: StatusPO[] = ["pendente_aprovacao", "aprovado", "rejeitado", "enviado"];
 
 export const STATUS_LABEL: Record<StatusPO, string> = {
   pendente_aprovacao: "Pendente de aprovação",
@@ -27,6 +22,7 @@ export function empresaDoCliente(cliente: string): Empresa {
 
 export type DocumentoPO = {
   id: string;
+  chave_po: string | null;
   identificador: string;
   cliente: string;
   exportador: string;

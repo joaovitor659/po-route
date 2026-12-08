@@ -115,13 +115,14 @@ function DetalheDocumento() {
       setMotivo("");
       if (variaveis.novoStatus === "aprovado" && documento) {
         // Fire-and-forget: avisa o n8n sem bloquear a interface.
-        void notificarPoAprovada({ data: { identificador: documento.identificador } }).catch(
-          (erro) => console.error("[n8n] Falha ao chamar notificação de aprovação:", erro),
-        );
+        void notificarPoAprovada({
+          data: {
+            identificador: documento.identificador,
+            chave_po: documento.chave_po ?? "",
+          },
+        }).catch((erro) => console.error("[n8n] Falha ao chamar notificação de aprovação:", erro));
       }
-      toast.success(
-        variaveis.novoStatus === "aprovado" ? "Pedido aprovado" : "Pedido rejeitado",
-      );
+      toast.success(variaveis.novoStatus === "aprovado" ? "Pedido aprovado" : "Pedido rejeitado");
     },
     onError: () => {
       toast.error("Não foi possível registrar a decisão", {
@@ -170,9 +171,7 @@ function DetalheDocumento() {
             className="h-11 w-auto max-w-[8rem] shrink-0 rounded-lg object-contain sm:h-12 sm:max-w-[10rem]"
           />
           <div className="min-w-0">
-            <h1 className="page-title truncate">
-              {documento.identificador}
-            </h1>
+            <h1 className="page-title truncate">{documento.identificador}</h1>
             <div className="mt-1.5">
               <StatusBadge status={documento.status} />
             </div>
@@ -279,9 +278,7 @@ function DetalheDocumento() {
             <li key={log.id} className="surface-panel body-text panel-pad">
               <div className="flex flex-wrap items-center gap-2">
                 <StatusBadge status={log.status_novo} />
-                <span className="meta-text ml-auto">
-                  {formatarDataHora(log.data_hora)}
-                </span>
+                <span className="meta-text ml-auto">{formatarDataHora(log.data_hora)}</span>
               </div>
               <p className="mt-2">
                 <span className="text-muted-foreground">
@@ -305,8 +302,7 @@ function DetalheDocumento() {
           <DialogHeader>
             <DialogTitle>Rejeitar pedido {documento.identificador}</DialogTitle>
             <DialogDescription>
-              Informe o motivo da rejeição. Ele ficará registrado no histórico
-              permanentemente.
+              Informe o motivo da rejeição. Ele ficará registrado no histórico permanentemente.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-2">
@@ -327,9 +323,7 @@ function DetalheDocumento() {
             <Button
               variant="destructive"
               disabled={motivo.trim().length < 5 || decidir.isPending}
-              onClick={() =>
-                decidir.mutate({ novoStatus: "rejeitado", observacao: motivo.trim() })
-              }
+              onClick={() => decidir.mutate({ novoStatus: "rejeitado", observacao: motivo.trim() })}
             >
               Confirmar rejeição
             </Button>

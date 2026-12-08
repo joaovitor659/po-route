@@ -21,6 +21,7 @@ export type Database = {
           arquivado_em: string | null
           arquivado_por: string | null
           atualizado_em: string | null
+          chave_po: string | null
           cliente: string
           criado_em: string
           exportador: string
@@ -36,6 +37,7 @@ export type Database = {
           arquivado_em?: string | null
           arquivado_por?: string | null
           atualizado_em?: string | null
+          chave_po?: string | null
           cliente: string
           criado_em?: string
           exportador: string
@@ -50,6 +52,7 @@ export type Database = {
           arquivado_em?: string | null
           arquivado_por?: string | null
           atualizado_em?: string | null
+          chave_po?: string | null
           cliente?: string
           criado_em?: string
           exportador?: string

@@ -2,6 +2,18 @@
 // (tabela public.documentos_po) com privilégio de service role no servidor —
 // o n8n nunca vê essa chave. Protegido pelo header "x-po-secret".
 import { createFileRoute } from "@tanstack/react-router";
+import { z } from "zod";
+
+const criacaoPoSchema = z
+  .object({
+    chave_po: z.string().trim().min(1),
+    identificador: z.string().trim().min(1),
+    cliente: z.string().trim().min(1),
+    exportador: z.string().trim().min(1),
+    pdf_url: z.string().trim().min(1).optional(),
+    pdf_base64: z.string().trim().min(1).optional(),
+  })
+  .refine((dados) => dados.pdf_url || dados.pdf_base64);
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -27,25 +39,32 @@ export const Route = createFileRoute("/api/public/criar-po-pendente")({
           return json({ error: "JSON inválido" }, 400);
         }
 
-        const { identificador, cliente, exportador, pdf_url, pdf_base64 } = (body ??
-          {}) as Record<string, unknown>;
-        if (!identificador || !cliente || !exportador || (!pdf_url && !pdf_base64)) {
+        const resultado = criacaoPoSchema.safeParse(body);
+        if (!resultado.success) {
           return json(
             {
               error:
-                "Campos obrigatórios: identificador, cliente, exportador e pdf_url ou pdf_base64",
+                "Campos obrigatórios: chave_po, identificador, cliente, exportador e pdf_url ou pdf_base64",
             },
             400,
           );
         }
+        const {
+          chave_po: chavePo,
+          identificador,
+          cliente,
+          exportador,
+          pdf_url,
+          pdf_base64,
+        } = resultado.data;
 
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-        let urlFinal = pdf_url ? String(pdf_url) : "";
+        let urlFinal = pdf_url ?? "";
 
         if (pdf_base64) {
           // Aceita data URL ("data:application/pdf;base64,....") ou base64 puro
-          const limpo = String(pdf_base64).replace(/^data:[^;]*;base64,/, "").replace(/\s/g, "");
+          const limpo = pdf_base64.replace(/^data:[^;]*;base64,/, "").replace(/\s/g, "");
           let bytes: Uint8Array;
           try {
             const bin = atob(limpo);
@@ -55,7 +74,7 @@ export const Route = createFileRoute("/api/public/criar-po-pendente")({
             return json({ error: "pdf_base64 inválido" }, 400);
           }
 
-          const caminho = `${String(identificador)}.pdf`;
+          const caminho = `${identificador}.pdf`;
           const { error: uploadError } = await supabaseAdmin.storage
             .from("po-pdfs")
             .upload(caminho, bytes, { contentType: "application/pdf", upsert: true });
@@ -74,18 +93,18 @@ export const Route = createFileRoute("/api/public/criar-po-pendente")({
         const { data, error } = await supabaseAdmin
           .from("documentos_po")
           .insert({
-            identificador: String(identificador),
-            cliente: String(cliente),
-            exportador: String(exportador),
+            chave_po: chavePo,
+            identificador,
+            cliente,
+            exportador,
             pdf_url: urlFinal,
           })
           .select()
           .single();
 
-        if (error) return json({ error: error.message }, 500);
+        if (error) return json({ error: error.message }, error.code === "23505" ? 409 : 500);
 
         return json({ ok: true, documento: data });
-
       },
     },
   },

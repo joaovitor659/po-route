@@ -22,6 +22,13 @@
       "when": 1790022992765,
       "tag": "0002_add_atualizado_em_documentos_po",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796737083201,
+      "tag": "0003_adicionar_chave_fixa_po",
+      "breakpoints": true
     }
   ]
 }

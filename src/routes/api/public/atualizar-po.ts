@@ -2,6 +2,22 @@
 // Não cria documento novo, não volta para a fila de aprovação e NÃO dispara
 // nenhum webhook/notificação de aprovação. Protegido pelo header "x-po-secret".
 import { createFileRoute } from "@tanstack/react-router";
+import { z } from "zod";
+
+import { planoBuscaAtualizacao, podeVincularChavePO } from "@/lib/chave-po";
+import type { DocumentoPO } from "@/lib/po";
+
+const atualizacaoPoSchema = z
+  .object({
+    chave_po: z.string().trim().min(1),
+    identificador_anterior: z.string().trim().optional().default(""),
+    identificador: z.string().trim().min(1),
+    cliente: z.string().trim().min(1).optional(),
+    exportador: z.string().trim().min(1).optional(),
+    pdf_url: z.string().trim().min(1).optional(),
+    pdf_base64: z.string().trim().min(1).optional(),
+  })
+  .refine((dados) => dados.pdf_url || dados.pdf_base64);
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -27,34 +43,50 @@ export const Route = createFileRoute("/api/public/atualizar-po")({
           return json({ error: "JSON inválido" }, 400);
         }
 
-        const { identificador, cliente, exportador, pdf_url, pdf_base64 } = (body ??
-          {}) as Record<string, unknown>;
-
-        if (!identificador || (!pdf_url && !pdf_base64)) {
+        const resultado = atualizacaoPoSchema.safeParse(body);
+        if (!resultado.success) {
           return json(
             {
-              error: "Campos obrigatórios: identificador e pdf_url ou pdf_base64",
+              error: "Campos obrigatórios: chave_po, identificador e pdf_url ou pdf_base64",
             },
             400,
           );
         }
+        const {
+          chave_po: chavePo,
+          identificador_anterior: identificadorAnterior,
+          identificador: identificadorAtual,
+          cliente,
+          exportador,
+          pdf_url,
+          pdf_base64,
+        } = resultado.data;
 
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-        const { data: existente, error: buscaError } = await supabaseAdmin
-          .from("documentos_po")
-          .select("*")
-          .eq("identificador", String(identificador))
-          .order("criado_em", { ascending: false })
-          .limit(1)
-          .maybeSingle();
+        let existente: DocumentoPO | null = null;
+        const buscas = planoBuscaAtualizacao({
+          chavePo,
+          identificadorAnterior,
+          identificador: identificadorAtual,
+        });
+        for (const busca of buscas) {
+          const { data, error } = await supabaseAdmin
+            .from("documentos_po")
+            .select("*")
+            .eq(busca.campo, busca.valor)
+            .order("criado_em", { ascending: false })
+            .limit(1)
+            .maybeSingle();
+          if (error) return json({ error: error.message }, 500);
+          if (data) {
+            existente = data;
+            break;
+          }
+        }
 
-        if (buscaError) return json({ error: buscaError.message }, 500);
         if (!existente) {
-          return json(
-            { error: "Nenhuma PO encontrada com esse identificador" },
-            404,
-          );
+          return json({ error: "Nenhuma PO encontrada com esse identificador" }, 404);
         }
 
         const jaAprovada = existente.status === "aprovado" || existente.status === "enviado";
@@ -69,10 +101,14 @@ export const Route = createFileRoute("/api/public/atualizar-po")({
           );
         }
 
-        let urlFinal = pdf_url ? String(pdf_url) : existente.pdf_url;
+        if (!podeVincularChavePO(existente.chave_po, chavePo)) {
+          return json({ error: "Esta PO já está vinculada a outra chave_po" }, 409);
+        }
+
+        let urlFinal = pdf_url ?? existente.pdf_url;
 
         if (pdf_base64) {
-          const limpo = String(pdf_base64).replace(/^data:[^;]*;base64,/, "").replace(/\s/g, "");
+          const limpo = pdf_base64.replace(/^data:[^;]*;base64,/, "").replace(/\s/g, "");
           let bytes: Uint8Array;
           try {
             const bin = atob(limpo);
@@ -82,7 +118,7 @@ export const Route = createFileRoute("/api/public/atualizar-po")({
             return json({ error: "pdf_base64 inválido" }, 400);
           }
 
-          const caminho = `${String(identificador)}.pdf`;
+          const caminho = `${identificadorAtual}.pdf`;
           const { error: uploadError } = await supabaseAdmin.storage
             .from("po-pdfs")
             .upload(caminho, bytes, { contentType: "application/pdf", upsert: true });
@@ -101,10 +137,12 @@ export const Route = createFileRoute("/api/public/atualizar-po")({
         const { data, error } = await supabaseAdmin
           .from("documentos_po")
           .update({
+            chave_po: existente.chave_po ?? chavePo,
+            identificador: identificadorAtual,
             pdf_url: urlFinal,
             atualizado_em: agora,
-            ...(cliente ? { cliente: String(cliente) } : {}),
-            ...(exportador ? { exportador: String(exportador) } : {}),
+            ...(cliente ? { cliente } : {}),
+            ...(exportador ? { exportador } : {}),
           })
           .eq("id", existente.id)
           .select()
